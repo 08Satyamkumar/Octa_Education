@@ -931,6 +931,10 @@ function CollegesListContent() {
         setAdminError("");
         setAdminUser("");
         setAdminPass("");
+        if (typeof window !== "undefined") {
+          localStorage.setItem("think_college_admin", "true");
+          window.dispatchEvent(new Event("admin-login-success"));
+        }
       } else {
         setAdminError(data.error || "Invalid Username or Password.");
       }
@@ -945,7 +949,9 @@ function CollegesListContent() {
     } catch {}
     setIsAdmin(false);
     if (typeof window !== "undefined") {
-      localStorage.removeItem("think_college_admin"); localStorage.removeItem("octa_admin_session_client");
+      localStorage.removeItem("think_college_admin");
+      localStorage.removeItem("octa_admin_session_client");
+      window.dispatchEvent(new Event("admin-login-success"));
     }
   };
 

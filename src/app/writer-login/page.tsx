@@ -68,6 +68,10 @@ export default function WriterLoginPage() {
       if (res.ok && data.success) {
         setIsLoggedIn(true);
         setError("");
+        if (typeof window !== "undefined") {
+          localStorage.setItem("think_college_admin", "true");
+          window.dispatchEvent(new Event("writer-login-success"));
+        }
       } else {
         setError(data.error || "Invalid Writer Username or Passcode. Please contact the Editor-in-Chief.");
       }
@@ -86,6 +90,7 @@ export default function WriterLoginPage() {
     }
     if (typeof window !== "undefined") {
       localStorage.removeItem("think_college_admin");
+      window.dispatchEvent(new Event("writer-login-success"));
     }
     setIsLoggedIn(false);
     setUsername("");

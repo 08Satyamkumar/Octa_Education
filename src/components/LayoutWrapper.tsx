@@ -253,6 +253,57 @@ export default function LayoutWrapper({
   const [alertAgeConfirm, setAlertAgeConfirm] = useState(false);
   const [alertTermsAgree, setAlertTermsAgree] = useState(false);
   const [isAlertSubscribed, setIsAlertSubscribed] = useState(false);
+  const [isAdminOrWriter, setIsAdminOrWriter] = useState(false);
+
+  // Securely verify if the current user is an authorized Admin or Content Writer
+  useEffect(() => {
+    let isMounted = true;
+    const checkAdminOrWriterStatus = async () => {
+      try {
+        const res = await fetch("/api/auth/check");
+        if (res.ok) {
+          const data = await res.json();
+          if (isMounted && data.isAuthenticated) {
+            setIsAdminOrWriter(true);
+            return;
+          }
+        }
+      } catch {
+        // Fallback safely
+      }
+
+      if (typeof window !== "undefined") {
+        const isLocalAdmin =
+          localStorage.getItem("think_college_admin") ||
+          localStorage.getItem("octa_admin_session_client") ||
+          localStorage.getItem("octa_admin_auth") ||
+          localStorage.getItem("writer_auth");
+        if (isMounted && isLocalAdmin) {
+          setIsAdminOrWriter(true);
+        }
+      }
+    };
+
+    checkAdminOrWriterStatus();
+
+    const handleAuthEvent = () => {
+      checkAdminOrWriterStatus();
+    };
+    window.addEventListener("admin-login-success", handleAuthEvent);
+    window.addEventListener("writer-login-success", handleAuthEvent);
+    return () => {
+      isMounted = false;
+      window.removeEventListener("admin-login-success", handleAuthEvent);
+      window.removeEventListener("writer-login-success", handleAuthEvent);
+    };
+  }, []);
+
+  // Close popup immediately if logged-in admin or content writer is detected
+  useEffect(() => {
+    if (isAdminOrWriter) {
+      setIsAlertOpen(false);
+    }
+  }, [isAdminOrWriter]);
 
   const handleAlertSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -296,15 +347,18 @@ export default function LayoutWrapper({
     setIsAlertSubscribed(true);
   };
 
-  // Auto-open admission alert popup after 15 seconds
+  // Auto-open admission alert popup after 15 seconds ONLY for unauthenticated visitors / students
   useEffect(() => {
+    // If user is Admin or Content Writer, do NOT show auto popup (prevents distraction while editing)
+    if (isAdminOrWriter) return;
+
     if (!isAlertOpen && !isAlertSubscribed) {
       const timer = setTimeout(() => {
         setIsAlertOpen(true);
       }, 15000);
       return () => clearTimeout(timer);
     }
-  }, [isAlertOpen, isAlertSubscribed]);
+  }, [isAlertOpen, isAlertSubscribed, isAdminOrWriter]);
 
   // Listen for openAdmissionAlert event across the site
   useEffect(() => {
