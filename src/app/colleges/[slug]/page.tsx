@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useId } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
@@ -2039,6 +2039,308 @@ function ScrollProgressIndicator({ targetId, standalone = true }: { targetId: st
   return (
     <div className="flex justify-center items-center pt-2.5 pb-0.5 w-full">
       {bar}
+    </div>
+  );
+}
+
+function TopRecruitersCarousel({
+  title,
+  collegeShortName,
+  recruiters,
+  isAdmin,
+  onEditClick,
+  targetId,
+}: {
+  title?: string;
+  collegeShortName: string;
+  recruiters: TopRecruiterItem[];
+  isAdmin: boolean;
+  onEditClick: () => void;
+  targetId: string;
+}) {
+  const uid = useId().replace(/:/g, "");
+  const resolvedId = `${targetId}-${uid}`;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const isPausedRef = useRef(false);
+  const isHoveredRef = useRef(false);
+  const isTouchingRef = useRef(false);
+  const isProgrammaticRef = useRef(false);
+  const virtualLeftRef = useRef(0);
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [shouldLoop, setShouldLoop] = useState(false);
+
+  // Measure whether original cards overflow container width
+  useEffect(() => {
+    const checkOverflow = () => {
+      const el = scrollRef.current;
+      const track = trackRef.current;
+      if (!el || !track) return;
+      const overflows = track.offsetWidth > el.clientWidth + 6;
+      setShouldLoop(overflows);
+    };
+
+    checkOverflow();
+    const timer = setTimeout(checkOverflow, 200);
+    window.addEventListener("resize", checkOverflow);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", checkOverflow);
+    };
+  }, [recruiters]);
+
+  // Helper to pause auto-scroll and schedule smooth resume when neither hovered nor touched
+  const scheduleResume = (delayMs: number) => {
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = setTimeout(() => {
+      if (isHoveredRef.current || isTouchingRef.current) return;
+      if (scrollRef.current) {
+        virtualLeftRef.current = scrollRef.current.scrollLeft;
+      }
+      isPausedRef.current = false;
+    }, delayMs);
+  };
+
+  // Continuous smooth auto-scroll loop using requestAnimationFrame
+  useEffect(() => {
+    if (!shouldLoop) return;
+    let rafId: number;
+    let lastTime: number | null = null;
+    const speedPxPerSec = 52; // Smooth readable glide speed
+
+    const step = (now: number) => {
+      const el = scrollRef.current;
+      const track = trackRef.current;
+      if (el && track && !isPausedRef.current && !document.hidden) {
+        const dt = Math.min(lastTime ? (now - lastTime) / 1000 : 0.016, 0.05);
+        virtualLeftRef.current += speedPxPerSec * dt;
+
+        // Width of first track plus gap between cloned track (12px or 14px)
+        const gapPx = window.innerWidth >= 640 ? 14 : 12;
+        const loopWidth = track.offsetWidth + gapPx;
+
+        if (loopWidth > 0 && virtualLeftRef.current >= loopWidth) {
+          virtualLeftRef.current -= loopWidth;
+        }
+
+        isProgrammaticRef.current = true;
+        el.scrollLeft = virtualLeftRef.current;
+        requestAnimationFrame(() => {
+          isProgrammaticRef.current = false;
+        });
+      }
+      lastTime = now;
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    };
+  }, [shouldLoop]);
+
+  const handleManualScroll = () => {
+    const el = scrollRef.current;
+    if (!el || isProgrammaticRef.current) return;
+    virtualLeftRef.current = el.scrollLeft;
+    isPausedRef.current = true;
+    scheduleResume(1800);
+  };
+
+  const handleArrowClick = (direction: -1 | 1) => {
+    const el = scrollRef.current;
+    const track = trackRef.current;
+    if (!el) return;
+
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    isPausedRef.current = true;
+
+    const gapPx = window.innerWidth >= 640 ? 14 : 12;
+    const loopWidth = track ? track.offsetWidth + gapPx : 0;
+
+    if (shouldLoop && loopWidth > 0 && direction === -1 && el.scrollLeft < 20) {
+      el.scrollLeft = loopWidth;
+      virtualLeftRef.current = loopWidth;
+    }
+
+    el.scrollBy({ left: direction * 260, behavior: "smooth" });
+    setTimeout(() => {
+      if (scrollRef.current) {
+        virtualLeftRef.current = scrollRef.current.scrollLeft;
+      }
+    }, 350);
+    scheduleResume(2200);
+  };
+
+  const renderCard = (rec: TopRecruiterItem, keyPrefix: string, rIdx: number) => {
+    const fallbackInitials =
+      rec.name.replace(/[^a-zA-Z]/g, "").slice(0, 2).toUpperCase() || "TC";
+    return (
+      <a
+        key={`${keyPrefix}-${rIdx}`}
+        href={
+          rec.websiteUrl ||
+          `https://www.google.com/search?q=${encodeURIComponent(rec.name + " company")}`
+        }
+        target="_blank"
+        rel="noopener noreferrer"
+        className="group/rec shrink-0 flex flex-col items-center justify-between p-3 sm:p-3.5 bg-gradient-to-b from-slate-50/90 to-slate-100/60 hover:from-white hover:to-indigo-50/40 rounded-2xl transition-all duration-300 hover:shadow-[0_8px_24px_-4px_rgba(15,23,42,0.1)] hover:-translate-y-1 active:scale-95 cursor-pointer text-center min-w-[170px] sm:min-w-[195px] max-w-[220px]"
+      >
+        <div className="w-full h-20 sm:h-24 flex items-center justify-center px-2 py-1 transition-transform duration-300 group-hover/rec:scale-105">
+          <img
+            src={
+              rec.logoUrl ||
+              `https://logo.clearbit.com/${rec.name.toLowerCase().replace(/[^a-z0-9]/g, "")}.com`
+            }
+            alt={rec.name}
+            className="max-h-16 sm:max-h-20 max-w-[94%] w-auto h-auto object-contain filter drop-shadow-xs"
+            onError={(e) => {
+              const target = e.currentTarget;
+              let domainGuess = `${rec.name.toLowerCase().replace(/[^a-z0-9]/g, "")}.com`;
+              try {
+                if (rec.websiteUrl) {
+                  domainGuess = new URL(rec.websiteUrl).hostname;
+                }
+              } catch {}
+              const googleFavicon = `https://www.google.com/s2/favicons?domain=${domainGuess}&sz=128`;
+              if (!target.getAttribute("data-tried-fallback")) {
+                target.setAttribute("data-tried-fallback", "true");
+                target.src = googleFavicon;
+                return;
+              }
+              target.style.display = "none";
+              const parent = target.parentElement;
+              if (parent && !parent.querySelector(".rec-fallback-badge")) {
+                const fb = document.createElement("div");
+                fb.className =
+                  "rec-fallback-badge w-14 h-14 rounded-2xl bg-[#07264a] text-white flex items-center justify-center font-black text-sm font-outfit shadow-sm";
+                fb.innerText = fallbackInitials;
+                parent.appendChild(fb);
+              }
+            }}
+          />
+        </div>
+
+        <div className="w-full mt-1.5">
+          <span className="font-outfit font-bold text-xs sm:text-[13px] text-slate-800 group-hover/rec:text-indigo-600 transition-colors line-clamp-2 leading-tight">
+            {rec.name}
+          </span>
+        </div>
+
+        <span className="text-[10.5px] text-indigo-500/80 group-hover/rec:text-indigo-600 font-semibold flex items-center gap-0.5 mt-1.5 opacity-80 group-hover/rec:opacity-100 transition-opacity">
+          Visit ↗
+        </span>
+      </a>
+    );
+  };
+
+  return (
+    <div className="pt-3 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h3 className="font-outfit font-bold text-sm sm:text-[15px] text-slate-900 flex items-center gap-1.5">
+            <span>{title || "Top Recruiters"}</span>
+          </h3>
+          <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
+            Leading recruiters visiting {collegeShortName} for campus placements
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onEditClick}
+              className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold border border-indigo-200/80 shadow-2xs transition-all flex items-center gap-1 cursor-pointer active:scale-95"
+            >
+              <Edit className="w-3 h-3" />
+              <span>Edit Recruiters</span>
+            </button>
+          )}
+
+          {/* Slider Navigation Arrows */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => handleArrowClick(-1)}
+              className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-all cursor-pointer shadow-2xs active:scale-90"
+              title="Scroll Left"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleArrowClick(1)}
+              className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-all cursor-pointer shadow-2xs active:scale-90"
+              title="Scroll Right"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Horizontal Auto-Scrolling & Touch-Interactive Container */}
+      <div
+        id={resolvedId}
+        ref={scrollRef}
+        onScroll={handleManualScroll}
+        onMouseEnter={() => {
+          if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+          isHoveredRef.current = true;
+          isPausedRef.current = true;
+        }}
+        onMouseLeave={() => {
+          isHoveredRef.current = false;
+          if (!isTouchingRef.current) {
+            if (scrollRef.current) {
+              virtualLeftRef.current = scrollRef.current.scrollLeft;
+            }
+            isPausedRef.current = false;
+          }
+        }}
+        onTouchStart={() => {
+          if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+          isTouchingRef.current = true;
+          isPausedRef.current = true;
+        }}
+        onTouchEnd={() => {
+          isTouchingRef.current = false;
+          scheduleResume(1800);
+        }}
+        onTouchCancel={() => {
+          isTouchingRef.current = false;
+          scheduleResume(1800);
+        }}
+        onPointerDown={(e) => {
+          if (e.pointerType !== "mouse") {
+            if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+            isTouchingRef.current = true;
+            isPausedRef.current = true;
+          }
+        }}
+        onPointerUp={(e) => {
+          if (e.pointerType !== "mouse") {
+            isTouchingRef.current = false;
+            scheduleResume(1800);
+          }
+        }}
+        className="flex items-stretch gap-3 sm:gap-3.5 overflow-x-auto no-scrollbar py-2 px-0.5"
+      >
+        <div ref={trackRef} className="flex items-stretch gap-3 sm:gap-3.5 shrink-0">
+          {recruiters.map((rec, rIdx) => renderCard(rec, "orig", rIdx))}
+        </div>
+        {shouldLoop && (
+          <div
+            className="flex items-stretch gap-3 sm:gap-3.5 shrink-0"
+            aria-hidden="true"
+          >
+            {recruiters.map((rec, rIdx) => renderCard(rec, "clone", rIdx))}
+          </div>
+        )}
+      </div>
+      <ScrollProgressIndicator targetId={resolvedId} />
     </div>
   );
 }
@@ -7911,118 +8213,16 @@ const getCollegeAlumniArticle = (college: CollegeDetail): AlumniArticleData => {
                               </div>
                             )}
 
-                            {/* Table 3: Top Recruiters (Seamless Logo & Direct Link Integration) */}
+                            {/* Table 3: Top Recruiters (Auto-Scrolling & Interactive Carousel) */}
                             {plData.topRecruiters && plData.topRecruiters.length > 0 && (
-                              <div className="pt-3 space-y-2.5">
-                                <div className="flex items-center justify-between gap-2">
-                                  <div>
-                                    <h3 className="font-outfit font-bold text-sm sm:text-[15px] text-slate-900 flex items-center gap-1.5">
-                                      <span>{plData.topRecruitersTitle || "Top Recruiters"}</span>
-                                    </h3>
-                                    <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
-                                      Leading recruiters visiting {collegeData.name.split(" - ")[0]} for campus placements
-                                    </span>
-                                  </div>
-
-                                  <div className="flex items-center gap-1.5">
-                                    {isAdmin && (
-                                      <button
-                                        type="button"
-                                        onClick={() => openMiniModal("placements_recruiters")}
-                                        className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold border border-indigo-200/80 shadow-2xs transition-all flex items-center gap-1 cursor-pointer active:scale-95"
-                                      >
-                                        <Edit className="w-3 h-3" />
-                                        <span>Edit Recruiters</span>
-                                      </button>
-                                    )}
-
-                                    {/* Slider Navigation Arrows */}
-                                    <div className="flex items-center gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const el = document.getElementById("top-recruiters-scroll-list");
-                                          if (el) el.scrollBy({ left: -260, behavior: "smooth" });
-                                        }}
-                                        className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-all cursor-pointer shadow-2xs active:scale-90"
-                                        title="Scroll Left"
-                                      >
-                                        <ChevronLeft className="w-3.5 h-3.5" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const el = document.getElementById("top-recruiters-scroll-list");
-                                          if (el) el.scrollBy({ left: 260, behavior: "smooth" });
-                                        }}
-                                        className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-all cursor-pointer shadow-2xs active:scale-90"
-                                        title="Scroll Right"
-                                      >
-                                        <ChevronRight className="w-3.5 h-3.5" />
-                                      </button>
-                                    </div>
-                                  </div>
-                                </div>
-
-                                {/* Horizontal Scroll Cards Container */}
-                                <div
-                                  id="top-recruiters-scroll-list"
-                                  className="flex items-stretch gap-3 sm:gap-3.5 overflow-x-auto no-scrollbar py-2 px-0.5 scroll-smooth"
-                                >
-                                  {(plData.topRecruiters || []).map((rec, rIdx) => {
-                                    const fallbackInitials = rec.name.replace(/[^a-zA-Z]/g, "").slice(0, 2).toUpperCase() || "TC";
-                                    return (
-                                      <a
-                                        key={rIdx}
-                                        href={rec.websiteUrl || `https://www.google.com/search?q=${encodeURIComponent(rec.name + " company")}`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="group/rec shrink-0 flex flex-col items-center justify-between p-3 sm:p-3.5 bg-gradient-to-b from-slate-50/90 to-slate-100/60 hover:from-white hover:to-indigo-50/40 rounded-2xl transition-all duration-300 hover:shadow-[0_8px_24px_-4px_rgba(15,23,42,0.1)] hover:-translate-y-1 active:scale-95 cursor-pointer text-center min-w-[170px] sm:min-w-[195px] max-w-[220px]"
-                                      >
-                                        {/* Logo Container (Large, wide, seamless blend without harsh borders) */}
-                                        <div className="w-full h-20 sm:h-24 flex items-center justify-center px-2 py-1 transition-transform duration-300 group-hover/rec:scale-105">
-                                          <img
-                                            src={rec.logoUrl || `https://logo.clearbit.com/${rec.name.toLowerCase().replace(/[^a-z0-9]/g, "")}.com`}
-                                            alt={rec.name}
-                                            className="max-h-16 sm:max-h-20 max-w-[94%] w-auto h-auto object-contain filter drop-shadow-xs"
-                                            onError={(e) => {
-                                              const target = e.currentTarget;
-                                              const domainGuess = rec.websiteUrl ? new URL(rec.websiteUrl).hostname : `${rec.name.toLowerCase().replace(/[^a-z0-9]/g, "")}.com`;
-                                              const googleFavicon = `https://www.google.com/s2/favicons?domain=${domainGuess}&sz=128`;
-                                              if (!target.getAttribute("data-tried-fallback")) {
-                                                target.setAttribute("data-tried-fallback", "true");
-                                                target.src = googleFavicon;
-                                                return;
-                                              }
-                                              target.style.display = "none";
-                                              const parent = target.parentElement;
-                                              if (parent && !parent.querySelector(".rec-fallback-badge")) {
-                                                const fb = document.createElement("div");
-                                                fb.className = "rec-fallback-badge w-14 h-14 rounded-2xl bg-[#07264a] text-white flex items-center justify-center font-black text-sm font-outfit shadow-sm";
-                                                fb.innerText = fallbackInitials;
-                                                parent.appendChild(fb);
-                                              }
-                                            }}
-                                          />
-                                        </div>
-
-                                        {/* Company Name */}
-                                        <div className="w-full mt-1.5">
-                                          <span className="font-outfit font-bold text-xs sm:text-[13px] text-slate-800 group-hover/rec:text-indigo-600 transition-colors line-clamp-2 leading-tight">
-                                            {rec.name}
-                                          </span>
-                                        </div>
-
-                                        {/* Subtle Visit hint */}
-                                        <span className="text-[10.5px] text-indigo-500/80 group-hover/rec:text-indigo-600 font-semibold flex items-center gap-0.5 mt-1.5 opacity-80 group-hover/rec:opacity-100 transition-opacity">
-                                          Visit ↗
-                                        </span>
-                                      </a>
-                                    );
-                                  })}
-                                </div>
-                                <ScrollProgressIndicator targetId="top-recruiters-scroll-list" />
-                              </div>
+                              <TopRecruitersCarousel
+                                title={plData.topRecruitersTitle}
+                                collegeShortName={collegeData.name.split(" - ")[0]}
+                                recruiters={plData.topRecruiters}
+                                isAdmin={isAdmin}
+                                onEditClick={() => openMiniModal("placements_recruiters")}
+                                targetId="top-recruiters-scroll-placements"
+                              />
                             )}
 
                             {/* Separator line & Insights on Placements Section */}
@@ -13877,118 +14077,16 @@ const getCollegeAlumniArticle = (college: CollegeDetail): AlumniArticleData => {
                               </div>
                             )}
 
-                            {/* Table 3: Top Recruiters (Seamless Logo & Direct Link Integration) */}
+                            {/* Table 3: Top Recruiters (Auto-Scrolling & Interactive Carousel) */}
                             {plData.topRecruiters && plData.topRecruiters.length > 0 && (
-                              <div className="pt-3 space-y-2.5">
-                                <div className="flex items-center justify-between gap-2">
-                                  <div>
-                                    <h3 className="font-outfit font-bold text-sm sm:text-[15px] text-slate-900 flex items-center gap-1.5">
-                                      <span>{plData.topRecruitersTitle || "Top Recruiters"}</span>
-                                    </h3>
-                                    <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
-                                      Leading recruiters visiting {collegeData.name.split(" - ")[0]} for campus placements
-                                    </span>
-                                  </div>
-
-                                  <div className="flex items-center gap-1.5">
-                                    {isAdmin && (
-                                      <button
-                                        type="button"
-                                        onClick={() => openMiniModal("placements_recruiters")}
-                                        className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold border border-indigo-200/80 shadow-2xs transition-all flex items-center gap-1 cursor-pointer active:scale-95"
-                                      >
-                                        <Edit className="w-3 h-3" />
-                                        <span>Edit Recruiters</span>
-                                      </button>
-                                    )}
-
-                                    {/* Slider Navigation Arrows */}
-                                    <div className="flex items-center gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const el = document.getElementById("top-recruiters-scroll-list");
-                                          if (el) el.scrollBy({ left: -260, behavior: "smooth" });
-                                        }}
-                                        className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-all cursor-pointer shadow-2xs active:scale-90"
-                                        title="Scroll Left"
-                                      >
-                                        <ChevronLeft className="w-3.5 h-3.5" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const el = document.getElementById("top-recruiters-scroll-list");
-                                          if (el) el.scrollBy({ left: 260, behavior: "smooth" });
-                                        }}
-                                        className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-all cursor-pointer shadow-2xs active:scale-90"
-                                        title="Scroll Right"
-                                      >
-                                        <ChevronRight className="w-3.5 h-3.5" />
-                                      </button>
-                                    </div>
-                                  </div>
-                                </div>
-
-                                {/* Horizontal Scroll Cards Container */}
-                                <div
-                                  id="top-recruiters-scroll-list"
-                                  className="flex items-stretch gap-3 sm:gap-3.5 overflow-x-auto no-scrollbar py-2 px-0.5 scroll-smooth"
-                                >
-                                  {(plData.topRecruiters || []).map((rec, rIdx) => {
-                                    const fallbackInitials = rec.name.replace(/[^a-zA-Z]/g, "").slice(0, 2).toUpperCase() || "TC";
-                                    return (
-                                      <a
-                                        key={rIdx}
-                                        href={rec.websiteUrl || `https://www.google.com/search?q=${encodeURIComponent(rec.name + " company")}`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="group/rec shrink-0 flex flex-col items-center justify-between p-3 sm:p-3.5 bg-gradient-to-b from-slate-50/90 to-slate-100/60 hover:from-white hover:to-indigo-50/40 rounded-2xl transition-all duration-300 hover:shadow-[0_8px_24px_-4px_rgba(15,23,42,0.1)] hover:-translate-y-1 active:scale-95 cursor-pointer text-center min-w-[170px] sm:min-w-[195px] max-w-[220px]"
-                                      >
-                                        {/* Logo Container (Large, wide, seamless blend without harsh borders) */}
-                                        <div className="w-full h-20 sm:h-24 flex items-center justify-center px-2 py-1 transition-transform duration-300 group-hover/rec:scale-105">
-                                          <img
-                                            src={rec.logoUrl || `https://logo.clearbit.com/${rec.name.toLowerCase().replace(/[^a-z0-9]/g, "")}.com`}
-                                            alt={rec.name}
-                                            className="max-h-16 sm:max-h-20 max-w-[94%] w-auto h-auto object-contain filter drop-shadow-xs"
-                                            onError={(e) => {
-                                              const target = e.currentTarget;
-                                              const domainGuess = rec.websiteUrl ? new URL(rec.websiteUrl).hostname : `${rec.name.toLowerCase().replace(/[^a-z0-9]/g, "")}.com`;
-                                              const googleFavicon = `https://www.google.com/s2/favicons?domain=${domainGuess}&sz=128`;
-                                              if (!target.getAttribute("data-tried-fallback")) {
-                                                target.setAttribute("data-tried-fallback", "true");
-                                                target.src = googleFavicon;
-                                                return;
-                                              }
-                                              target.style.display = "none";
-                                              const parent = target.parentElement;
-                                              if (parent && !parent.querySelector(".rec-fallback-badge")) {
-                                                const fb = document.createElement("div");
-                                                fb.className = "rec-fallback-badge w-14 h-14 rounded-2xl bg-[#07264a] text-white flex items-center justify-center font-black text-sm font-outfit shadow-sm";
-                                                fb.innerText = fallbackInitials;
-                                                parent.appendChild(fb);
-                                              }
-                                            }}
-                                          />
-                                        </div>
-
-                                        {/* Company Name */}
-                                        <div className="w-full mt-1.5">
-                                          <span className="font-outfit font-bold text-xs sm:text-[13px] text-slate-800 group-hover/rec:text-indigo-600 transition-colors line-clamp-2 leading-tight">
-                                            {rec.name}
-                                          </span>
-                                        </div>
-
-                                        {/* Subtle Visit hint */}
-                                        <span className="text-[10.5px] text-indigo-500/80 group-hover/rec:text-indigo-600 font-semibold flex items-center gap-0.5 mt-1.5 opacity-80 group-hover/rec:opacity-100 transition-opacity">
-                                          Visit ↗
-                                        </span>
-                                      </a>
-                                    );
-                                  })}
-                                </div>
-                                <ScrollProgressIndicator targetId="top-recruiters-scroll-list" />
-                              </div>
+                              <TopRecruitersCarousel
+                                title={plData.topRecruitersTitle}
+                                collegeShortName={collegeData.name.split(" - ")[0]}
+                                recruiters={plData.topRecruiters}
+                                isAdmin={isAdmin}
+                                onEditClick={() => openMiniModal("placements_recruiters")}
+                                targetId="top-recruiters-scroll-placements"
+                              />
                             )}
 
                             {/* Separator line & Insights on Placements Section */}
