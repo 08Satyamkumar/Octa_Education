@@ -1,8 +1,13 @@
 import type { MetadataRoute } from "next";
-import { supabase } from "@/lib/supabase";
+import {
+  SITE_URL,
+  fetchAllCollegeSlugsForSitemap,
+} from "@/lib/seo/college-loader";
+
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = "https://www.octaeducations.com";
+  const baseUrl = SITE_URL;
 
   const staticRoutes: MetadataRoute.Sitemap = [
     {
@@ -49,27 +54,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
-  try {
-    const { data: colleges } = await supabase
-      .from("colleges")
-      .select("slug, created_at")
-      .not("slug", "ilike", "%__%")
-      .limit(5000);
+  const colleges = await fetchAllCollegeSlugsForSitemap();
+  if (colleges.length > 0) {
+    const dynamicRoutes: MetadataRoute.Sitemap = colleges.map((c) => ({
+      url: `${baseUrl}/colleges/${encodeURIComponent(c.slug.trim())}`,
+      lastModified: c.created_at ? new Date(c.created_at) : new Date(),
+      changeFrequency: "weekly" as const,
+      priority: 0.85,
+    }));
 
-    if (colleges && colleges.length > 0) {
-      const dynamicRoutes: MetadataRoute.Sitemap = colleges
-        .filter((c) => c.slug && !c.slug.startsWith("__"))
-        .map((c) => ({
-          url: `${baseUrl}/colleges/${c.slug}`,
-          lastModified: c.created_at ? new Date(c.created_at) : new Date(),
-          changeFrequency: "weekly" as const,
-          priority: 0.85,
-        }));
-
-      return [...staticRoutes, ...dynamicRoutes];
-    }
-  } catch (error) {
-    console.error("Sitemap dynamic college fetching error:", error);
+    return [...staticRoutes, ...dynamicRoutes];
   }
 
   return staticRoutes;
