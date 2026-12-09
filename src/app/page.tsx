@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -940,6 +940,74 @@ export default function HomePage() {
     }, 3500);
     return () => clearInterval(timer);
   }, []);
+
+  // Explore Colleges by Cities: continuous smooth side-scroll with pause on touch/hover & manual fast scroll
+  const citiesCarouselRef = useRef<HTMLDivElement | null>(null);
+  const citiesVirtualScrollRef = useRef(0);
+  const citiesTouchingRef = useRef(false);
+  const citiesHoveringRef = useRef(false);
+  const citiesManualPauseRef = useRef(false);
+  const citiesAutoFrameRef = useRef(false);
+  const citiesResumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scheduleCitiesAutoResume = (delayMs = 500) => {
+    if (citiesResumeTimerRef.current) {
+      clearTimeout(citiesResumeTimerRef.current);
+    }
+    citiesManualPauseRef.current = true;
+    citiesResumeTimerRef.current = setTimeout(() => {
+      citiesManualPauseRef.current = false;
+      const el = citiesCarouselRef.current;
+      if (el) {
+        citiesVirtualScrollRef.current = el.scrollLeft;
+      }
+    }, delayMs);
+  };
+
+  useEffect(() => {
+    if (activeHubTab !== "cities") return;
+    const el = citiesCarouselRef.current;
+    if (!el) return;
+
+    citiesVirtualScrollRef.current = el.scrollLeft;
+    let rafId = 0;
+    let lastTime = performance.now();
+    const SPEED_PX_PER_SEC = 42;
+
+    const tick = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      const container = citiesCarouselRef.current;
+      if (
+        container &&
+        !citiesTouchingRef.current &&
+        !citiesHoveringRef.current &&
+        !citiesManualPauseRef.current
+      ) {
+        const halfWidth = container.scrollWidth / 2;
+        if (halfWidth > 0) {
+          citiesVirtualScrollRef.current += SPEED_PX_PER_SEC * dt;
+          if (citiesVirtualScrollRef.current >= halfWidth) {
+            citiesVirtualScrollRef.current -= halfWidth;
+          }
+          citiesAutoFrameRef.current = true;
+          container.scrollLeft = citiesVirtualScrollRef.current;
+          citiesAutoFrameRef.current = false;
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (citiesResumeTimerRef.current) {
+        clearTimeout(citiesResumeTimerRef.current);
+      }
+    };
+  }, [activeHubTab]);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStream, setSelectedStream] = useState("All");
@@ -1972,24 +2040,42 @@ export default function HomePage() {
             className="w-full"
           >
             {activeHubTab === "cities" && (
-              <div className="relative group/carousel">
+              <div
+                className="relative group/carousel"
+                onMouseEnter={() => {
+                  citiesHoveringRef.current = true;
+                }}
+                onMouseLeave={() => {
+                  citiesHoveringRef.current = false;
+                  const el = citiesCarouselRef.current;
+                  if (el) {
+                    citiesVirtualScrollRef.current = el.scrollLeft;
+                  }
+                }}
+              >
                 {/* Scroll Controls */}
                 <button
-                  onClick={() =>
-                    document
-                      .getElementById("cities-carousel-container")
-                      ?.scrollBy({ left: -300, behavior: "smooth" })
-                  }
+                  onClick={() => {
+                    const el = citiesCarouselRef.current;
+                    if (!el) return;
+                    scheduleCitiesAutoResume(700);
+                    const halfWidth = el.scrollWidth / 2;
+                    if (halfWidth > 0 && el.scrollLeft < 300) {
+                      el.scrollLeft += halfWidth;
+                    }
+                    el.scrollBy({ left: -300, behavior: "smooth" });
+                  }}
                   className="absolute -left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-md flex items-center justify-center text-slate-700 hover:bg-blue-600 hover:text-white hover:border-orange-500 active:bg-orange-600 active:text-white active:border-orange-600 active:shadow-[0_0_15px_rgba(249,115,22,0.7)] transition-all z-30 opacity-100 active:scale-95 cursor-pointer"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
                 <button
-                  onClick={() =>
-                    document
-                      .getElementById("cities-carousel-container")
-                      ?.scrollBy({ left: 300, behavior: "smooth" })
-                  }
+                  onClick={() => {
+                    const el = citiesCarouselRef.current;
+                    if (!el) return;
+                    scheduleCitiesAutoResume(700);
+                    el.scrollBy({ left: 300, behavior: "smooth" });
+                  }}
                   className="absolute -right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-md flex items-center justify-center text-slate-700 hover:bg-orange-500 hover:text-white hover:border-orange-500 active:bg-orange-600 active:text-white active:border-orange-600 active:shadow-[0_0_15px_rgba(249,115,22,0.7)] transition-all z-30 opacity-100 active:scale-95 cursor-pointer"
                 >
                   <ChevronRight className="w-5 h-5" />
@@ -1998,11 +2084,39 @@ export default function HomePage() {
                 {/* Scrollable Carousel Container */}
                 <div
                   id="cities-carousel-container"
-                  className="flex overflow-x-auto no-scrollbar gap-5 py-2 scroll-smooth"
+                  ref={citiesCarouselRef}
+                  onTouchStart={() => {
+                    citiesTouchingRef.current = true;
+                    if (citiesResumeTimerRef.current) {
+                      clearTimeout(citiesResumeTimerRef.current);
+                    }
+                  }}
+                  onTouchEnd={() => {
+                    citiesTouchingRef.current = false;
+                    scheduleCitiesAutoResume(550);
+                  }}
+                  onTouchCancel={() => {
+                    citiesTouchingRef.current = false;
+                    scheduleCitiesAutoResume(550);
+                  }}
+                  onWheel={() => {
+                    scheduleCitiesAutoResume(700);
+                  }}
+                  onScroll={() => {
+                    if (citiesAutoFrameRef.current) return;
+                    const el = citiesCarouselRef.current;
+                    if (el) {
+                      citiesVirtualScrollRef.current = el.scrollLeft;
+                    }
+                    if (!citiesTouchingRef.current && citiesManualPauseRef.current) {
+                      scheduleCitiesAutoResume(400);
+                    }
+                  }}
+                  className="flex overflow-x-auto no-scrollbar gap-5 py-2"
                 >
-                  {topCities.map((city, idx) => (
+                  {[...topCities, ...topCities].map((city, idx) => (
                     <Link
-                      key={city.name}
+                      key={`${city.name}-${idx}`}
                       href={`/colleges?city=${city.slug}`}
                       className="flex-shrink-0 w-[210px] h-[140px] md:w-[240px] md:h-[160px] rounded-3xl overflow-hidden relative group/city shadow-[0_4px_16px_rgba(0,0,0,0.04)] hover:shadow-[0_15px_30px_rgba(249,115,22,0.18)] border border-slate-200/80 hover:border-orange-500/50 transition-all duration-350 hover:-translate-y-1.5 hover:scale-[1.03] select-none"
                     >
@@ -2018,7 +2132,7 @@ export default function HomePage() {
                       {/* Automatic Shimmer Sheen Reflection Overlay */}
                       <div
                         className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent w-[50%] h-[200%] pointer-events-none animate-shimmer-sheen z-10"
-                        style={{ animationDelay: `${idx * 0.6}s` }}
+                        style={{ animationDelay: `${(idx % topCities.length) * 0.6}s` }}
                       />
 
                       {/* Content centered bottom */}
