@@ -3,6 +3,7 @@ import {
   SITE_URL,
   fetchAllCollegeSlugsForSitemap,
 } from "@/lib/seo/college-loader";
+import { fetchAllActiveAreaSlugs } from "@/lib/seo/area-pages";
 
 export const dynamic = "force-dynamic";
 
@@ -54,17 +55,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
-  const colleges = await fetchAllCollegeSlugsForSitemap();
-  if (colleges.length > 0) {
-    const dynamicRoutes: MetadataRoute.Sitemap = colleges.map((c) => ({
-      url: `${baseUrl}/colleges/${encodeURIComponent(c.slug.trim())}`,
-      lastModified: c.created_at ? new Date(c.created_at) : new Date(),
-      changeFrequency: "weekly" as const,
-      priority: 0.85,
-    }));
+  const [colleges, activeAreas] = await Promise.all([
+    fetchAllCollegeSlugsForSitemap(),
+    fetchAllActiveAreaSlugs(),
+  ]);
 
-    return [...staticRoutes, ...dynamicRoutes];
-  }
+  const areaRoutes: MetadataRoute.Sitemap = activeAreas.map((area) => ({
+    url: `${baseUrl}/colleges/location/${encodeURIComponent(area.slug)}`,
+    lastModified: new Date(),
+    changeFrequency: "weekly" as const,
+    priority: 0.85,
+  }));
 
-  return staticRoutes;
+  const collegeRoutes: MetadataRoute.Sitemap = colleges.map((c) => ({
+    url: `${baseUrl}/colleges/${encodeURIComponent(c.slug.trim())}`,
+    lastModified: c.created_at ? new Date(c.created_at) : new Date(),
+    changeFrequency: "weekly" as const,
+    priority: 0.85,
+  }));
+
+  return [...staticRoutes, ...areaRoutes, ...collegeRoutes];
 }

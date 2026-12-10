@@ -89,7 +89,8 @@ export default function LayoutWrapper({
     pathname &&
     pathname.startsWith("/colleges/") &&
     pathname !== "/colleges" &&
-    pathname !== "/colleges/ranking"
+    pathname !== "/colleges/ranking" &&
+    !pathname.startsWith("/colleges/location/")
   );
   const router = useRouter();
   // Theme is always light — useTheme kept for context but toggle not used
@@ -3680,6 +3681,36 @@ export default function LayoutWrapper({
                 </p>
               </div>
             </motion.a>
+          </div>
+        </div>
+
+        {/* ── POPULAR LOCATIONS SEO STRIP ── */}
+        <div className="border-t border-[#0a3a6b] bg-[#022548]">
+          <div className="max-w-[1440px] mx-auto px-6 md:px-12 py-3.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px]">
+            <span className="font-bold text-slate-300 uppercase tracking-wider shrink-0">
+              Colleges by Location:
+            </span>
+            {[
+              { label: "Greater Noida", slug: "greater-noida" },
+              { label: "Delhi NCR", slug: "delhi-ncr" },
+              { label: "Knowledge Park Greater Noida", slug: "knowledge-park-greater-noida" },
+              { label: "MBA / PGDM Greater Noida", slug: "mba-pgdm-greater-noida" },
+              { label: "MBA / PGDM Delhi NCR", slug: "mba-pgdm-delhi-ncr" },
+              { label: "New Delhi", slug: "new-delhi" },
+              { label: "Noida", slug: "noida" },
+              { label: "Ghaziabad", slug: "ghaziabad" },
+              { label: "Pune", slug: "pune" },
+              { label: "Dehradun", slug: "dehradun" },
+              { label: "Bangalore", slug: "bangalore" },
+            ].map((loc) => (
+              <Link
+                key={loc.slug}
+                href={`/colleges/location/${loc.slug}`}
+                className="text-slate-300 hover:text-orange-400 transition-colors"
+              >
+                {loc.label}
+              </Link>
+            ))}
           </div>
         </div>
 
